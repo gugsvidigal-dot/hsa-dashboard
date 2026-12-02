@@ -7869,11 +7869,15 @@ const gastoCrud = (() => {
       const x = it.extrato||{}, L = it.lanc||{};
       const cls = it.acao==='atualizar'
         ? (Object.keys(it.campos||{}).join()==='statusPgto' ? `Marcar como ${_escF(it.campos.statusPgto)} o lançamento já existente` : `Atualizar lançamento: ${_escF(Object.entries(it.campos||{}).map(([k,v])=>k+' → '+v).join(', '))}`)
-        : `${_escF(L.tipo)} · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}`;
+        : `<b>${_escF(L.tipo)}</b> · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}
+           <div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">
+             Transação ${_escF(L.data)} · Pgto ${_escF(L.dataPgto)} · ${_escF(L.fc)} · ${_escF(L.custo||'—')} · ${_escF(L.estabelecimento)} · ${_escF(L.extrato)} · Status ao validar: ${_escF(L.statusPgto)}${L.obs?'<br>Obs: '+_escF(L.obs):''}
+           </div>`;
       const cor = (+x.valor||0) < 0 ? 'var(--text)' : 'var(--green)';
       return `<tr style="border-bottom:1px solid rgba(255,255,255,.05);">
         <td style="padding:6px;font-size:11px;white-space:nowrap;">${_escF(x.data)}</td>
         <td style="padding:6px;font-size:11px;">${_escF(x.descricao)}<div style="font-size:10px;color:var(--muted);">${_escF(it._fonte)}</div></td>
+        <td style="padding:6px;font-size:11px;font-weight:700;text-align:center;">${_escF((it.acao==='atualizar' ? (_gastos.find(g=>g._id===it.alvo)||{}).caixa : L.caixa) || (x.banco==='PagBank'?'PB':x.banco==='Bradesco'?'BRA':'—'))}</td>
         <td style="padding:6px;font-size:11px;text-align:right;white-space:nowrap;color:${cor};">${(+x.valor||0)<0?'−':'+'}${brlF(x.valor)}</td>
         <td style="padding:6px;font-size:11px;">${cls}${it.nota?`<div style="font-size:10px;color:#f59e0b;">${_escF(it.nota)}</div>`:''}</td>
         <td style="padding:6px;white-space:nowrap;text-align:center;">
@@ -7893,6 +7897,7 @@ const gastoCrud = (() => {
         <thead><tr>
           <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">Data</th>
           <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">No extrato</th>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:center;">Caixa</th>
           <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:right;">Valor</th>
           <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">Classificação sugerida</th>
           <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:center;">Ações</th>
