@@ -5666,6 +5666,9 @@ window.addEventListener('load',()=>{
 <!-- ═══════════════════════ VIEW: LANÇAMENTOS DE GASTOS ═══════════════════════ -->
 <div id="view-gastos-bd" class="hidden" style="padding:0 0 48px;">
 
+  <!-- Fila "A validar" (lançamentos lidos dos extratos) -->
+  <div id="gbd-fila" style="display:none;margin-bottom:16px;"></div>
+
   <!-- KPIs saldos -->
   <div id="gbd-kpis" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;"></div>
 
@@ -7742,11 +7745,158 @@ const gastoCrud = (() => {
       _popularFiltros();
       renderTabela();
       renderKPIs();
+      _filaCarregar();
       const gb = document.getElementById('gbd-fonte-badge');
       if (gb) { gb.textContent='🟢 JSON (' + _gastos.length + ' lançamentos)'; gb.style.background='rgba(52,199,123,.12)'; gb.style.border='1px solid rgba(52,199,123,.3)'; gb.style.color='var(--green)'; }
     } catch(e) {
       if (s) s.textContent = '❌ Erro: ' + e.message;
     }
+  }
+
+  // ── Fila "A validar": lançamentos lidos dos extratos bancários ──
+  // Arquivos em Gerencial/Importacao/*.json (criados pelo Claude). O painel só grava no
+  // hsa_gastos.json quando o lançamento é validado; validado ou descartado, sai da fila.
+  const DBX_FILA_DIR = '/Monte Verde + TV/Gerencial/Importacao';
+  let _fila = [];          // [{path, doc:{fonte, criadoEm, itens:[...]}}]
+  let _filaQid = null;     // item da fila aberto no formulário
+  const _escF = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function _filaCarregar() {
+    _fila = [];
+    try {
+      const token = await _getToken();
+      const r = await dbxFetch('https://api.dropboxapi.com/2/files/list_folder', {
+        method:'POST', headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body: JSON.stringify({path: DBX_FILA_DIR})
+      });
+      if (!r.ok) { _filaRender(); return; }
+      const lst = await r.json();
+      for (const e of (lst.entries||[])) {
+        if (e['.tag']!=='file' || !/\.json$/i.test(e.name)) continue;
+        const d = await dbxFetch('https://content.dropboxapi.com/2/files/download', {
+          method:'POST', headers:{'Authorization':'Bearer '+token,'Dropbox-API-Arg':JSON.stringify({path:e.path_lower})}
+        });
+        if (!d.ok) continue;
+        try { const doc = await d.json(); if (Array.isArray(doc.itens) && doc.itens.length) _fila.push({path:e.path_lower, doc}); } catch(_){}
+      }
+    } catch(e) { console.warn('Fila de importação:', e.message); }
+    _filaRender();
+  }
+  async function _filaSalvarArquivo(f) {
+    const token = await _getToken();
+    if (!f.doc.itens.length) {
+      await dbxFetch('https://api.dropboxapi.com/2/files/delete_v2', {
+        method:'POST', headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body: JSON.stringify({path:f.path})
+      });
+      _fila = _fila.filter(x=>x!==f);
+      return;
+    }
+    await dbxFetch('https://content.dropboxapi.com/2/files/upload', {
+      method:'POST', headers:{'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream',
+        'Dropbox-API-Arg':JSON.stringify({path:f.path,mode:'overwrite',mute:true})},
+      body: JSON.stringify(f.doc, null, 2)
+    });
+  }
+  function _filaAchar(qid) {
+    for (const f of _fila) { const it = f.doc.itens.find(i=>i.qid===qid); if (it) return {f, it}; }
+    return null;
+  }
+  function _filaAplicar(it) {
+    if (it.acao === 'atualizar') {
+      const g = _gastos.find(x=>x._id===it.alvo);
+      if (!g) throw new Error('Lançamento '+it.alvo+' não encontrado no painel');
+      Object.assign(g, it.campos||{});
+      return;
+    }
+    if (_gastos.some(x=>x._qid===it.qid)) return;       // já validado antes
+    _gastos.push({...it.lanc, _id:_newId(), _ts:Date.now(), origem:'extrato', _qid:it.qid});
+  }
+  async function _filaPosGravar() {
+    _filaRender();
+    try {
+      if (typeof processarGastosJSON === 'function') processarGastosJSON(_gastos);
+      if (typeof renderResultado === 'function') renderResultado();
+    } catch(e) { console.warn(e); }
+    renderTabela(); renderKPIs();
+  }
+  async function filaValidar(qid) {
+    const a = _filaAchar(qid); if (!a) return;
+    try {
+      _filaAplicar(a.it);
+      await _dbxSalvar(_gastos);
+      a.f.doc.itens = a.f.doc.itens.filter(i=>i.qid!==qid);
+      await _filaSalvarArquivo(a.f);
+      await _filaPosGravar();
+    } catch(e) { alert('Erro ao validar: '+e.message); }
+  }
+  async function filaValidarTodos() {
+    const n = _fila.reduce((s,f)=>s+f.doc.itens.length,0);
+    if (!n || !confirm('Validar os '+n+' lançamentos da fila como estão?')) return;
+    try {
+      _fila.forEach(f => f.doc.itens.forEach(_filaAplicar));
+      await _dbxSalvar(_gastos);
+      for (const f of [..._fila]) { f.doc.itens = []; await _filaSalvarArquivo(f); }
+      await _filaPosGravar();
+    } catch(e) { alert('Erro ao validar: '+e.message); }
+  }
+  async function filaDescartar(qid) {
+    const a = _filaAchar(qid); if (!a) return;
+    if (!confirm('Descartar este lançamento da fila? Ele não entra no painel.')) return;
+    a.f.doc.itens = a.f.doc.itens.filter(i=>i.qid!==qid);
+    try { await _filaSalvarArquivo(a.f); } catch(e) { alert('Erro: '+e.message); }
+    _filaRender();
+  }
+  function filaEditar(qid) {
+    const a = _filaAchar(qid); if (!a) return;
+    if (a.it.acao === 'atualizar') {
+      const g = _gastos.find(x=>x._id===a.it.alvo); if (!g) return;
+      abrirForm({...g, ...(a.it.campos||{})}); _filaQid = qid; return;
+    }
+    abrirForm(null); _filaQid = qid;
+    const L = a.it.lanc, set = (id,v)=>{const el=document.getElementById(id); if(el) el.value=v??'';};
+    set('gf-data',L.data); set('gf-datapgto',L.dataPgto); set('gf-tipo',L.tipo); set('gf-fc',L.fc); set('gf-custo',L.custo);
+    set('gf-caixa',L.caixa); set('gf-cat',L.categoria); set('gf-subcat1',L.subcat1); set('gf-subcat2',L.subcat2);
+    set('gf-estab',L.estabelecimento); set('gf-extrato',L.extrato); set('gf-valor',L.valor); set('gf-status',L.statusPgto);
+    set('gf-parcelado','false'); set('gf-obs',L.obs); set('gf-obs2',L.obs2);
+    const t=document.getElementById('gbd-modal-titulo'); if(t) t.textContent='Validar lançamento do extrato';
+  }
+  function _filaRender() {
+    const el = document.getElementById('gbd-fila'); if (!el) return;
+    const itens = _fila.flatMap(f => f.doc.itens.map(it => ({...it, _fonte:f.doc.fonte||''})));
+    if (!itens.length) { el.style.display='none'; el.innerHTML=''; return; }
+    const brlF = v => 'R$ '+Math.abs(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const linhas = itens.map(it => {
+      const x = it.extrato||{}, L = it.lanc||{};
+      const cls = it.acao==='atualizar'
+        ? (Object.keys(it.campos||{}).join()==='statusPgto' ? `Marcar como ${_escF(it.campos.statusPgto)} o lançamento já existente` : `Atualizar lançamento: ${_escF(Object.entries(it.campos||{}).map(([k,v])=>k+' → '+v).join(', '))}`)
+        : `${_escF(L.tipo)} · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}`;
+      const cor = (+x.valor||0) < 0 ? 'var(--text)' : 'var(--green)';
+      return `<tr style="border-bottom:1px solid rgba(255,255,255,.05);">
+        <td style="padding:6px;font-size:11px;white-space:nowrap;">${_escF(x.data)}</td>
+        <td style="padding:6px;font-size:11px;">${_escF(x.descricao)}<div style="font-size:10px;color:var(--muted);">${_escF(it._fonte)}</div></td>
+        <td style="padding:6px;font-size:11px;text-align:right;white-space:nowrap;color:${cor};">${(+x.valor||0)<0?'−':'+'}${brlF(x.valor)}</td>
+        <td style="padding:6px;font-size:11px;">${cls}${it.nota?`<div style="font-size:10px;color:#f59e0b;">${_escF(it.nota)}</div>`:''}</td>
+        <td style="padding:6px;white-space:nowrap;text-align:center;">
+          <button onclick="gastoCrud.filaValidar('${_escF(it.qid)}')" title="Validar" style="background:none;border:none;cursor:pointer;font-size:14px;">✅</button>
+          <button onclick="gastoCrud.filaEditar('${_escF(it.qid)}')" title="Editar e validar" style="background:none;border:none;cursor:pointer;font-size:13px;">✏️</button>
+          <button onclick="gastoCrud.filaDescartar('${_escF(it.qid)}')" title="Descartar" style="background:none;border:none;cursor:pointer;font-size:13px;">🗑</button>
+        </td></tr>`;
+    }).join('');
+    el.style.display='block';
+    el.innerHTML = `<div style="border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.06);border-radius:12px;padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="font-size:13px;font-weight:700;">🟡 A validar · ${itens.length} lançamento${itens.length>1?'s':''} lido${itens.length>1?'s':''} dos extratos</div>
+        <button onclick="gastoCrud.filaValidarTodos()" class="rf-input" style="width:auto;cursor:pointer;font-size:12px;padding:5px 10px;">Validar todos</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Só entram nos lançamentos, no resultado e nos relatórios depois de validados. ✏️ abre o formulário para ajustar antes de validar.</div>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
+        <thead><tr>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">Data</th>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">No extrato</th>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:right;">Valor</th>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:left;">Classificação sugerida</th>
+          <th style="padding:5px 6px;font-size:10px;color:var(--muted);text-align:center;">Ações</th>
+        </tr></thead><tbody>${linhas}</tbody></table></div></div>`;
   }
 
   // ── Formulário ───────────────────────────────────────────────
@@ -7794,6 +7944,7 @@ const gastoCrud = (() => {
     const modal = document.getElementById('gbd-modal');
     if (modal) modal.style.display='none';
     _editandoId = null;
+    _filaQid = null;
   }
 
   async function salvarLancamento() {
@@ -7830,6 +7981,9 @@ const gastoCrud = (() => {
       obs:            g('gf-obs'),
       obs2:           g('gf-obs2'),
     };
+    const filaQid = _filaQid;
+    const filaItem = filaQid ? _filaAchar(filaQid) : null;
+    if (filaItem && filaItem.it.acao !== 'atualizar') { lanc.origem = 'extrato'; lanc._qid = filaQid; }
     if (_editandoId) {
       const idx = _gastos.findIndex(x=>x._id===_editandoId);
       if (idx>=0) _gastos[idx] = lanc; else _gastos.push(lanc);
@@ -7839,6 +7993,10 @@ const gastoCrud = (() => {
     fecharForm();
     try {
       await _dbxSalvar(_gastos);
+      if (filaItem) {
+        filaItem.f.doc.itens = filaItem.f.doc.itens.filter(i=>i.qid!==filaQid);
+        await _filaSalvarArquivo(filaItem.f); _filaRender();
+      }
       // Atualizar processarGastos em memória
       if (typeof processarGastosJSON === 'function') processarGastosJSON(_gastos);
       if (typeof renderResultado === 'function') renderResultado();
@@ -7978,6 +8136,7 @@ const gastoCrud = (() => {
   }
 
   return { carregar, renderTabela, abrirForm, fecharForm, salvarLancamento,
+           filaValidar, filaValidarTodos, filaDescartar, filaEditar,
            editarLancamento, excluirLancamento, _irPag, _renderLayout, limparFiltros, importarExcel, remigrarExcel,
            _setDados(d) { _gastos = d; },
            get dados() { return _gastos; } };
