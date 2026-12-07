@@ -7876,9 +7876,9 @@ const gastoCrud = (() => {
             const camp = Object.entries(it.campos||{}).map(([k,v])=>k==='statusPgto'?'status '+v:k==='dataPgto'?'data de pagamento '+v:k+' '+v).join(' e ');
             const lst = ids.map(id => _gastos.find(x=>x._id===id)).filter(Boolean)
               .map(g => `${_escF(g.categoria)} · ${_escF(g.subcat1)} · R$ ${Math.abs(+g.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}`).join('<br>');
-            return `Atualizar ${n>1?n+' lançamentos já existentes':'lançamento já existente'}: ${_escF(camp)}<div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">${lst}</div>`;
+            return `<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(96,165,250,.15);color:#60a5fa;margin-right:4px;">SÓ ATUALIZA · NÃO CRIA LANÇAMENTO</span>Atualizar ${n>1?n+' lançamentos já existentes':'lançamento já existente'}: ${_escF(camp)}<div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">${lst}</div>`;
           })()
-        : `<b>${_escF(L.tipo)}</b> · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}
+        : `<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(34,197,94,.15);color:#22c55e;margin-right:4px;">NOVO LANÇAMENTO</span><b>${_escF(L.tipo)}</b> · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}
            <div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">
              Transação ${_escF(L.data)} · Pgto ${_escF(L.dataPgto)} · ${_escF(L.fc)} · ${_escF(L.custo||'—')} · ${_escF(L.estabelecimento)} · ${_escF(L.extrato)} · Status ao validar: ${_escF(L.statusPgto)}${L.obs?'<br>Obs: '+_escF(L.obs):''}
            </div>`;
