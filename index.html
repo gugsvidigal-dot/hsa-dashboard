@@ -7803,9 +7803,11 @@ const gastoCrud = (() => {
   }
   function _filaAplicar(it) {
     if (it.acao === 'atualizar') {
-      const g = _gastos.find(x=>x._id===it.alvo);
-      if (!g) throw new Error('Lançamento '+it.alvo+' não encontrado no painel');
-      Object.assign(g, it.campos||{});
+      const ids = it.alvos || [it.alvo];
+      const gs = ids.map(id => _gastos.find(x=>x._id===id));
+      const falta = ids.filter((id,k)=>!gs[k]);
+      if (falta.length) throw new Error('Lançamento(s) não encontrado(s) no painel: '+falta.join(', '));
+      gs.forEach(g => Object.assign(g, it.campos||{}));
       return;
     }
     if (_gastos.some(x=>x._qid===it.qid)) return;       // já validado antes
@@ -7849,7 +7851,8 @@ const gastoCrud = (() => {
   function filaEditar(qid) {
     const a = _filaAchar(qid); if (!a) return;
     if (a.it.acao === 'atualizar') {
-      const g = _gastos.find(x=>x._id===a.it.alvo); if (!g) return;
+      if (a.it.alvos && a.it.alvos.length > 1) { alert('Este item atualiza '+a.it.alvos.length+' lançamentos de uma vez: valide ou descarte. Para mudar um deles, edite-o na lista abaixo.'); return; }
+      const g = _gastos.find(x=>x._id===(a.it.alvo||(a.it.alvos||[])[0])); if (!g) return;
       abrirForm({...g, ...(a.it.campos||{})}); _filaQid = qid; return;
     }
     abrirForm(null); _filaQid = qid;
@@ -7868,7 +7871,13 @@ const gastoCrud = (() => {
     const linhas = itens.map(it => {
       const x = it.extrato||{}, L = it.lanc||{};
       const cls = it.acao==='atualizar'
-        ? (Object.keys(it.campos||{}).join()==='statusPgto' ? `Marcar como ${_escF(it.campos.statusPgto)} o lançamento já existente` : `Atualizar lançamento: ${_escF(Object.entries(it.campos||{}).map(([k,v])=>k+' → '+v).join(', '))}`)
+        ? (() => {
+            const ids = it.alvos || [it.alvo], n = ids.length;
+            const camp = Object.entries(it.campos||{}).map(([k,v])=>k==='statusPgto'?'status '+v:k==='dataPgto'?'data de pagamento '+v:k+' '+v).join(' e ');
+            const lst = ids.map(id => _gastos.find(x=>x._id===id)).filter(Boolean)
+              .map(g => `${_escF(g.categoria)} · ${_escF(g.subcat1)} · R$ ${Math.abs(+g.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}`).join('<br>');
+            return `Atualizar ${n>1?n+' lançamentos já existentes':'lançamento já existente'}: ${_escF(camp)}<div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">${lst}</div>`;
+          })()
         : `<b>${_escF(L.tipo)}</b> · ${_escF(L.categoria)} · ${_escF(L.subcat1)}${L.subcat2?' · '+_escF(L.subcat2):''}
            <div style="font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5;">
              Transação ${_escF(L.data)} · Pgto ${_escF(L.dataPgto)} · ${_escF(L.fc)} · ${_escF(L.custo||'—')} · ${_escF(L.estabelecimento)} · ${_escF(L.extrato)} · Status ao validar: ${_escF(L.statusPgto)}${L.obs?'<br>Obs: '+_escF(L.obs):''}
@@ -7877,7 +7886,7 @@ const gastoCrud = (() => {
       return `<tr style="border-bottom:1px solid rgba(255,255,255,.05);">
         <td style="padding:6px;font-size:11px;white-space:nowrap;">${_escF(x.data)}</td>
         <td style="padding:6px;font-size:11px;">${_escF(x.descricao)}<div style="font-size:10px;color:var(--muted);">${_escF(it._fonte)}</div></td>
-        <td style="padding:6px;font-size:11px;font-weight:700;text-align:center;">${_escF((it.acao==='atualizar' ? (_gastos.find(g=>g._id===it.alvo)||{}).caixa : L.caixa) || (x.banco==='PagBank'?'PB':x.banco==='Bradesco'?'BRA':'—'))}</td>
+        <td style="padding:6px;font-size:11px;font-weight:700;text-align:center;">${_escF((it.acao==='atualizar' ? (_gastos.find(g=>g._id===(it.alvo||(it.alvos||[])[0]))||{}).caixa : L.caixa) || (x.banco==='PagBank'?'PB':x.banco==='Bradesco'?'BRA':'—'))}</td>
         <td style="padding:6px;font-size:11px;text-align:right;white-space:nowrap;color:${cor};">${(+x.valor||0)<0?'−':'+'}${brlF(x.valor)}</td>
         <td style="padding:6px;font-size:11px;">${cls}${it.nota?`<div style="font-size:10px;color:#f59e0b;">${_escF(it.nota)}</div>`:''}</td>
         <td style="padding:6px;white-space:nowrap;text-align:center;">
