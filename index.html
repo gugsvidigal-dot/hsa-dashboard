@@ -5569,8 +5569,10 @@ window.addEventListener('load',()=>{
     <div style="width:1px;height:20px;background:var(--border);"></div>
     <button onclick="resCrud.filtroRapido('proximas10')" class="res-fr" id="res-fr-proximas10">📅 Próx. 10</button>
     <button onclick="resCrud.filtroRapido('mes')"        class="res-fr" id="res-fr-mes">📆 Este mês</button>
-    <button onclick="resCrud.filtroRapido('2026')"       class="res-fr" id="res-fr-2026">2026</button>
-    <button onclick="resCrud.filtroRapido('2025')"       class="res-fr" id="res-fr-2025">2025</button>
+    <span id="res-fr-anos" style="display:contents">
+      <button onclick="resCrud.filtroRapido('2026')"       class="res-fr" id="res-fr-2026">2026</button>
+      <button onclick="resCrud.filtroRapido('2025')"       class="res-fr" id="res-fr-2025">2025</button>
+    </span>
     <button onclick="resCrud.filtroRapido('pendentes')"  class="res-fr" id="res-fr-pendentes">⚠️ Pendentes pgto</button>
   </div>
 
@@ -8780,8 +8782,11 @@ const resCrud = (() => {
       // Multi-status
       if (_statusFiltro.size > 0 && !_statusFiltro.has(r.status)) return false;
       // Filtro rápido
-      if (_filtroRapido === '2025') { if (!r.mesano?.includes('25')) return false; }
-      if (_filtroRapido === '2026') { if (!r.mesano?.includes('26')) return false; }
+      if (/^\d{4}$/.test(_filtroRapido)) {
+        const mm = String(r.mesano || '').match(/(\d{2,4})$/);
+        let yy = mm ? parseInt(mm[1]) : NaN; if (yy < 100) yy += 2000;
+        if (yy !== parseInt(_filtroRapido)) return false;
+      }
       if (_filtroRapido === 'mes') {
         const ML  = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
         const mm  = String(hoje.getMonth()+1).padStart(2,'0');
@@ -8862,7 +8867,21 @@ const resCrud = (() => {
   }
 
   // ── Popular filtro de Mês ─────────────────────────────────────
+  // Botões de ano: um para cada ano presente nas reservas + o ano corrente (mais recente primeiro)
+  function _renderFiltrosAno() {
+    const box = document.getElementById('res-fr-anos');
+    if (!box) return;
+    const anos = new Set([new Date().getFullYear()]);
+    _reservas.forEach(r => {
+      const m = String(r.mesano || '').match(/(\d{2,4})$/);
+      if (m) { let y = parseInt(m[1]); if (y < 100) y += 2000; if (y >= 2024 && y <= 2100) anos.add(y); }
+    });
+    box.innerHTML = [...anos].sort((a,b)=>b-a).map(y =>
+      `<button onclick="resCrud.filtroRapido('${y}')" class="res-fr${_filtroRapido===String(y)?' active':''}" id="res-fr-${y}">${y}</button>`).join('');
+  }
+
   function _popularMeses() {
+    _renderFiltrosAno();
     const sel = document.getElementById('res-f-mes');
     if (!sel) return;
     const meses = [...new Set(_reservas.map(r => r.mesano).filter(Boolean))].sort().reverse();
