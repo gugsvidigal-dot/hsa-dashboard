@@ -531,13 +531,7 @@ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
     </div>
     <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
       <div id="btn-log-ger" onclick="abrirLogGer()" style="display:none;cursor:pointer;font-size:11px;color:var(--muted);background:var(--surf2);padding:4px 10px;border-radius:8px;border:1px solid var(--border)">📋 Log</div>
-      <div id="btn-validar" onclick="forcarValidacao()" style="display:none;cursor:pointer;font-size:11px;color:var(--accent2);background:var(--surf2);padding:4px 10px;border-radius:8px;border:1px solid rgba(240,180,41,.4)">🔬 Validar</div>
-      <div id="btn-validacao" onclick="renderCardValidacao()" style="display:none;cursor:pointer;font-size:11px;color:var(--accent2);background:var(--surf2);padding:4px 10px;border-radius:8px;border:1px solid rgba(240,180,41,.4);" title="Comparar Excel vs JSON">🔬 Validar</div>
-      <button class="wn-trigger" onclick="wnAbrir(true)" title="O que há de novo">
-        <div class="wn-trigger-dot" id="wn-dot"></div>
-        🎉 Novidades
-      </button>
-      <div id="hdr-status" style="font-size:11px;color:var(--muted);background:var(--surf2);padding:4px 12px;border-radius:8px;border:1px solid var(--border);display:none"></div>
+      <div id="hdr-status" style="font-size:10px;color:var(--muted);opacity:.75;padding:2px 4px;display:none;white-space:nowrap"></div>
     </div>
   </div>
   <div class="header-nav">
@@ -4765,7 +4759,7 @@ function goView(v, btn){
   if(vEl) vEl.classList.remove('hidden');
   // Esconder footer global nas views com rodapé próprio
   const footer = document.querySelector('footer');
-  if(footer) footer.style.display = ['agenda','executivo','relatorio'].includes(v) ? 'none' : '';
+  if(footer) footer.style.display = ['agenda','executivo'].includes(v) ? 'none' : '';
   if(v==='2025')           render25();
   else if(v==='2026')      render26();
   else if(v==='comp')      renderComp();
@@ -10252,8 +10246,10 @@ function processarExcel(workbook) {
     const hdrSt = document.getElementById('hdr-status');
     if (hdrSt) {
       hdrSt.style.display = 'block';
-      hdrSt.style.color = 'var(--green)';
-      hdrSt.textContent = '🔗 Dropbox · ' + new Date().toLocaleTimeString('pt-BR');
+      hdrSt.style.color = 'var(--muted)';
+      const _hh = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+      hdrSt.textContent = '🔗 ' + _hh;
+      hdrSt.title = 'Conectado ao Dropbox · dados carregados às ' + _hh;
     }
     // Registrar acesso no log
     if (usuarioGer) {
@@ -10266,19 +10262,15 @@ function processarExcel(workbook) {
         if (btnLog) btnLog.style.display = 'block';
         const admTools = document.getElementById('res-admin-tools');
         if (admTools) admTools.style.display = 'block';
-        const btnVal = document.getElementById('btn-validar');
-        if (btnVal) btnVal.style.display = 'block';
       }
     }
     setTimeout(() => { const el = document.getElementById('res-sync-status'); if(el) el.style.display='none'; }, 4000);
-    // Mostrar popup de novidades
-    setTimeout(wnMostrarGer, 1000);
   } catch(e) {
     dbxSetStatus('Erro ao processar Excel: ' + e.message, 'error');
     console.error(e);
     esconderLoading();
     const hdrSt = document.getElementById('hdr-status');
-    if (hdrSt) { hdrSt.style.display='block'; hdrSt.style.color='var(--red)'; hdrSt.textContent='⚠️ Dropbox · erro'; }
+    if (hdrSt) { hdrSt.style.display='block'; hdrSt.style.color='var(--red)'; hdrSt.style.opacity='1'; hdrSt.textContent='⚠️ Dropbox · erro'; hdrSt.title='Não foi possível carregar os dados do Dropbox'; }
   }
 }
 
@@ -11629,6 +11621,7 @@ window.addEventListener('load', () => {
     © <span id="footer-year"></span> HSA Pousada · Monte Verde · Todos os direitos reservados · Uso interno e confidencial · Reprodução proibida
   </div>
 </footer>
+<script>document.addEventListener('DOMContentLoaded',function(){var y=new Date().getFullYear();['footer-year','agenda-footer-year'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=y;});});</script>
 <!-- ═══════════════════════════════════════════════════════ -->
 <!-- AGENDA DE PAGAMENTOS                                    -->
 <!-- ═══════════════════════════════════════════════════════ -->
