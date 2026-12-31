@@ -1588,6 +1588,8 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
 // Regra: a partir do dia 10 do mês M, o mês M-1 passa a ser "fechado/realizado"
 function calcNMesesFechados26() {
   const hoje = new Date();
+  // A partir de 2027, 2026 é ano histórico: os 12 meses estão fechados
+  if (hoje.getFullYear() > 2026) return 12;
   const mes  = hoje.getMonth();   // 0=Jan … 11=Dez
   const dia  = hoje.getDate();
   // Quantos meses de 2026 já fecharam?
