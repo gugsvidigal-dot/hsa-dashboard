@@ -530,6 +530,7 @@ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
       </div>
     </div>
     <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+      <select id="ano-ref-sel" onchange="setAnoRef(this.value)" title="Ano de referência dos painéis (compara com o ano anterior)" style="font-size:11px;color:var(--muted);background:var(--surf2);padding:4px 6px;border-radius:8px;border:1px solid var(--border);cursor:pointer"></select>
       <div id="btn-log-ger" onclick="abrirLogGer()" style="display:none;cursor:pointer;font-size:11px;color:var(--muted);background:var(--surf2);padding:4px 10px;border-radius:8px;border:1px solid var(--border)">📋 Log</div>
       <div id="hdr-status" style="font-size:10px;color:var(--muted);opacity:.75;padding:2px 4px;display:none;white-space:nowrap"></div>
     </div>
@@ -741,23 +742,23 @@ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
           <div style="font-size:11px;color:var(--muted);margin-bottom:5px;">FINEX total 2025 — ano completo</div>
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="flex:1;height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden;">
-              <div style="width:43%;height:100%;background:var(--finex);border-radius:4px;"></div>
+              <div id="fx-bar-ant" style="width:43%;height:100%;background:var(--finex);border-radius:4px;"></div>
             </div>
-            <span style="font-size:13px;font-weight:600;">R$ 43,3k</span>
+            <span id="fx-val-ant" style="font-size:13px;font-weight:600;">R$ 43,3k</span>
           </div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--muted);margin-bottom:5px;">FINEX total 2026 — todos os meses lançados</div>
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="flex:1;height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden;">
-              <div style="width:100%;height:100%;background:var(--red);border-radius:4px;"></div>
+              <div id="fx-bar-ref" style="width:100%;height:100%;background:var(--red);border-radius:4px;"></div>
             </div>
-            <span style="font-size:13px;font-weight:600;color:var(--red);">R$ 53,3k</span>
+            <span id="fx-val-ref" style="font-size:13px;font-weight:600;color:var(--red);">R$ 53,3k</span>
           </div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--muted);margin-bottom:5px;">Detalhamento FINEX 2026</div>
-          <table class="ctbl" style="width:100%">
+          <table class="ctbl" style="width:100%" id="fx-det">
             <tr><th style="text-align:left">Categoria</th><th style="text-align:right">Valor</th></tr>
             <tr><td>Empréstimos</td><td style="text-align:right">R$ 46,9k</td></tr>
             <tr><td>Atraso de Pgto</td><td style="text-align:right">R$ 3,4k</td></tr>
@@ -816,7 +817,7 @@ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
         <tr id="ctr-capex"><td><span style="color:var(--capex)">● CAPEX</span></td><td style="text-align:right">R$ 71,0k</td><td style="text-align:right">R$ 18,5k</td><td style="text-align:right"><span class="vdown">▼ 73,9%</span></td></tr>
         <tr id="ctr-finex"><td><span style="color:var(--finex)">● FINEX</span></td><td style="text-align:right">R$ 43,3k</td><td style="text-align:right">R$ 53,3k</td><td style="text-align:right"><span class="vup">▲ 23,1%</span></td></tr>
         <tr id="ctr-plr"><td><span style="color:var(--plr)">● PLR Sócios</span></td><td>R$ 46,9k</td><td>R$ 12,5k</td><td><span class="vdown">▼ 73,3%</span></td></tr>
-        <tr style="border-top:1px solid var(--border);font-weight:600">
+        <tr id="ctr-total" style="border-top:1px solid var(--border);font-weight:600">
           <td>Total</td><td>R$ 654,6k</td><td>R$ 188,5k</td><td><span class="vneu">Parcial</span></td>
         </tr>
       </table>
@@ -1578,20 +1579,44 @@ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
 // ════════════════════════════════════════════════
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
-// ── Meses fechados 2026 — atualiza automaticamente no dia 10 de cada mês ──
-// Regra: a partir do dia 10 do mês M, o mês M-1 passa a ser "fechado/realizado"
+// ══════════ ANO DE REFERÊNCIA ══════════
+// O painel trabalha com dois "compartimentos": o ano de referência (slot interno 2026)
+// e o ano anterior (slot interno 2025). Com ANO_REF=2026 o comportamento é o histórico.
+// Em 2027+, ANO_REF=2027 e o compartimento "2025" passa a conter 2026 (comparativo).
+const ANO_ATUAL = new Date().getFullYear();
+const ANO_REF = (() => {
+  let a = Math.max(2026, ANO_ATUAL);
+  try {
+    // Escolha manual vale só dentro do ano em que foi feita: na virada do ano volta ao padrão
+    const raw = (localStorage.getItem('hsa_ano_ref') || '').split('|');
+    const esc = parseInt(raw[0]), quando = parseInt(raw[1]);
+    if (esc >= 2026 && esc <= ANO_ATUAL + 1 && quando === ANO_ATUAL) a = esc;
+  } catch(e) {}
+  return a;
+})();
+const ANO_ANT = ANO_REF - 1;
+const ANO_ALT = ANO_REF !== 2026;            // true quando o mapeamento de anos não é o histórico
+function slotAno(real) { return real === ANO_REF ? 2026 : (real === ANO_ANT ? 2025 : null); }
+function anoReal(slot) { return slot === 2026 ? ANO_REF : ANO_ANT; }
+function trAno(txt) {
+  return ANO_ALT && typeof txt === 'string'
+    ? txt.replace(/\b(2025|2026)\b/g, m => m === '2026' ? ANO_REF : ANO_ANT) : txt;
+}
+function setAnoRef(v) {
+  try { localStorage.setItem('hsa_ano_ref', v + '|' + ANO_ATUAL); } catch(e) {}
+  location.reload();
+}
+
+// ── Meses fechados do ano de referência — atualiza automaticamente no dia 10 de cada mês ──
+// Regra: ano passado = 12 meses; ano corrente: a partir do dia 10 do mês M, M-1 fica "fechado";
+// ano futuro: mínimo de 1 (nada fechado ainda).
 function calcNMesesFechados26() {
   const hoje = new Date();
-  // A partir de 2027, 2026 é ano histórico: os 12 meses estão fechados
-  if (hoje.getFullYear() > 2026) return 12;
+  if (ANO_REF < hoje.getFullYear()) return 12;
+  if (ANO_REF > hoje.getFullYear()) return 1;
   const mes  = hoje.getMonth();   // 0=Jan … 11=Dez
   const dia  = hoje.getDate();
-  // Quantos meses de 2026 já fecharam?
-  // Se hoje >= dia 10: meses fechados = mes (0-based = quantidade de meses completos do ano)
-  // Se hoje < dia 10:  meses fechados = mes - 1 (o mês atual ainda não fechou)
   const fechados = dia >= 10 ? mes : mes - 1;
-  // Limitar ao intervalo válido para 2026 (mínimo 1, máximo 12)
-  // Mas também não pode ultrapassar o que existe em VDATA (dados disponíveis até Jul/26)
   return Math.max(1, Math.min(fechados, 12));
 }
 const N_MESES_FECHADOS_26 = calcNMesesFechados26();
@@ -1604,7 +1629,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const notas = {
     'nota-gastos-26':   `ℹ️ &nbsp;<strong>Gastos 2026</strong> &nbsp;·&nbsp; ${PERIODO_LABEL_26} · restante estimado`,
     'nota-gastos-comp': `ℹ️ &nbsp;<strong>Gastos Comparativo</strong> &nbsp;·&nbsp; 2025: ano completo &nbsp;·&nbsp; 2026: ${PERIODO_LABEL_26} + restante estimado`,
-    'nota-vendas':      `ℹ️ &nbsp;<strong>Vendas</strong> &nbsp;·&nbsp; 2025: ano completo &nbsp;·&nbsp; 2026: ${PERIODO_LABEL_26} · Mai–Jul confirmado`,
+    'nota-vendas':      `ℹ️ &nbsp;<strong>Vendas</strong> &nbsp;·&nbsp; 2025: ano completo &nbsp;·&nbsp; 2026: ${PERIODO_LABEL_26} · restante confirmado`,
     'nota-resultado':   `ℹ️ &nbsp;<strong>Resultado</strong> &nbsp;·&nbsp; 2025: ano completo &nbsp;·&nbsp; 2026: ${PERIODO_LABEL_26} · restante estimado`,
   };
   Object.entries(notas).forEach(([id, html]) => {
@@ -1977,20 +2002,65 @@ function render26(){
   });
 
   renderBars('bars26', cats, total, '2026');
+  atualizarQuadrosFixos();
   // ── Interatividade gastos 2026 ──
   bindClick('c_m26', idx => {
     setGasMes(idx, '2026');
     openDrill(idx, '2026');
   });
 }
+// Preenche, a partir dos dados carregados, o "Resumo por tipo" do comparativo e o card FINEX
+function atualizarQuadrosFixos(){
+  const k = v => 'R$ ' + (v/1000).toFixed(1).replace('.',',') + 'k';
+  const n = N_MESES_FECHADOS_26;
+  const soma = (arr, m) => (arr||[]).slice(0, m).reduce((a,b)=>a+(b||0), 0);
+  const seta = (a, r) => {
+    if (!(a > 0)) return '<span class="vneu">—</span>';
+    const d = (r - a) / a * 100;
+    return `<span class="${d>=0?'vup':'vdown'}">${d>=0?'▲':'▼'} ${Math.abs(d).toFixed(1).replace('.',',')}%</span>`;
+  };
+  let totA = 0, totR = 0;
+  ['OPEX','CAPEX','FINEX'].forEach(t => {
+    const row = document.getElementById('ctr-' + t.toLowerCase());
+    if (!row) return;
+    const tds = row.querySelectorAll('td');
+    const a = TOTAIS25[t] || 0, r = TOTAIS26[t] || 0;
+    totA += a; totR += r;
+    tds[1].textContent = k(a); tds[2].textContent = k(r);
+    tds[3].innerHTML = seta(soma(D25[t], n), soma(D26[t], n));   // mesmo período nos dois anos
+  });
+  const plr = document.getElementById('ctr-plr');
+  if (plr) { const c = plr.querySelectorAll('td'); c[1].textContent = '—'; c[2].textContent = '—'; c[3].innerHTML = '<span class="vneu">—</span>'; }
+  const tot = document.getElementById('ctr-total');
+  if (tot) {
+    const c = tot.querySelectorAll('td');
+    c[1].textContent = k(totA); c[2].textContent = k(totR);
+    c[3].innerHTML = `<span class="vneu">${n >= 12 ? 'Ano completo' : 'Parcial · Jan–' + MESES[n-1]}</span>`;
+  }
+  // Card FINEX (aba do ano de referência)
+  const fa = TOTAIS25.FINEX || 0, fr = TOTAIS26.FINEX || 0, mx = Math.max(fa, fr, 1);
+  const set1 = (id, f) => { const e = document.getElementById(id); if (e) f(e); };
+  set1('fx-val-ant', e => e.textContent = k(fa));
+  set1('fx-val-ref', e => e.textContent = k(fr));
+  set1('fx-bar-ant', e => e.style.width = (fa/mx*100).toFixed(0) + '%');
+  set1('fx-bar-ref', e => { e.style.width = (fr/mx*100).toFixed(0) + '%'; e.style.background = fr > fa ? 'var(--red)' : 'var(--finex)'; });
+  set1('fx-det', t => {
+    const linhas = (CATS26.FINEX || []).slice(0, 5)
+      .map(c => `<tr><td>${c.n}</td><td style="text-align:right">${k(c.v)}</td></tr>`).join('');
+    t.innerHTML = '<tr><th style="text-align:left">Categoria</th><th style="text-align:right">Valor</th></tr>' +
+      (linhas || '<tr><td colspan="2" style="color:var(--muted)">Sem lançamentos de FINEX</td></tr>');
+  });
+}
+
 function renderComp(){
+  atualizarQuadrosFixos();
   const tipos=ta();
   set('sub-comp', tipos.join(' + ')||'Nenhum');
 
   // Barras lado a lado por mês
   const ds25={label:'2025',data:mensalFiltrado(D25),backgroundColor:'rgba(91,141,239,.6)',borderRadius:4,borderSkipped:false};
-  const ds26r={label:'2026 Real',data:mensalFiltrado(D26).map((v,i)=>i<7?v:null),backgroundColor:'rgba(224,123,71,.8)',borderRadius:4,borderSkipped:false};
-  const ds26l={label:'2026 Lançado',data:mensalFiltrado(D26).map((v,i)=>i>=7?v:null),
+  const ds26r={label:'2026 Real',data:mensalFiltrado(D26).map((v,i)=>i<N_MESES_FECHADOS_26?v:null),backgroundColor:'rgba(224,123,71,.8)',borderRadius:4,borderSkipped:false};
+  const ds26l={label:'2026 Lançado',data:mensalFiltrado(D26).map((v,i)=>i>=N_MESES_FECHADOS_26?v:null),
     backgroundColor:'rgba(224,123,71,.25)',borderRadius:4,borderSkipped:false,borderColor:'rgba(224,123,71,.5)',borderWidth:1};
 
   mk('c_comp',{type:'bar',data:{labels:MESES,datasets:[ds25,ds26r,ds26l]},
@@ -2122,7 +2192,7 @@ function openDrill(mesIdx, year) {
   const totalPrev  = prevIdx !== null ? ta().reduce((s,t) => s + (D[t][prevIdx] || 0), 0) : null;
 
   // Título
-  const isLancado = year === '2026' && mesIdx >= 7;
+  const isLancado = year === '2026' && mesIdx >= N_MESES_FECHADOS_26;
   document.getElementById('drill-title').innerHTML =
     `${mes} <small>${year}${isLancado ? ' · Lançado' : ' · Realizado'}</small>`;
 
@@ -2371,7 +2441,7 @@ const VDATA = {
     ticketMedio: 964, margemMedia: 85.3,
   },
   2026: {
-    label: `2026 · ${PERIODO_LABEL_26} · Mai–Jul confirmado`,
+    label: `2026 · ${PERIODO_LABEL_26} · restante confirmado`,
     meses: ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],
     recBruta: [29129,30280,26648,17602,6721,9013,3060,0,0,0,0,0],
     recLiq:   [26013,25486,22592,14593,6701,8428,2288,0,0,0,0,0],
@@ -3217,7 +3287,7 @@ function renderVendas(){
   if (isComp) {
     renderVendasComp();
     const vi = document.getElementById('v-insights');
-    if (vi) vi.innerHTML = `
+    if (vi) vi.innerHTML = ANO_ALT ? '' : `
       <div class="insight"><div class="ins-icon warn">⚠️</div><div class="ins-body"><h4>Receita Jan–Abr caiu 24% em 2026</h4><p>R$ 103,7k em Jan–Abr/26 vs R$ 136,6k em 2025. Queda explicada principalmente por Abril fraco (R$ 17,6k vs R$ 55,5k). Jan–Mar isolados mostravam crescimento.</p></div></div>
       <div class="insight"><div class="ins-icon warn">⚠️</div><div class="ins-body"><h4>Ticket médio caiu 10,7%</h4><p>R$ 917/diária em Jan–Abr/26 vs R$ 1.027 em 2025. Abril arrastou a média — Jan–Mar tinham média mais saudável de R$ 973.</p></div></div>
       <div class="insight"><div class="ins-icon good">✅</div><div class="ins-body"><h4>Canal direto saltou de 8,4% → 41,2%</h4><p>Crescimento expressivo do direto em 2026. Menos comissões pagas à OTA, maior margem líquida retida.</p></div></div>
@@ -3504,7 +3574,7 @@ function renderVendas(){
     <div class="insight"><div class="ins-icon info">🏡</div><div class="ins-body"><h4>Everest lidera com R$ 34,3k</h4><p>Everest (R$ 34,3k, 35 diárias) lidera em 2026. Monblanc em 2º com R$ 21,5k e Cheverny em 3º com R$ 21,4k — distribuição mais equilibrada.</p></div></div>
     <div class="insight"><div class="ins-icon warn">⚠️</div><div class="ins-body"><h4>Ticket médio: R$ 894/diária</h4><p>Abaixo de 2025 (R$ 964). Mais volume com tarifa menor — especialmente Junho (R$ 643) puxando a média para baixo.</p></div></div>`;
 
-  document.getElementById('v-insights').innerHTML = vAno === 2025 ? insights25 : insights26;
+  document.getElementById('v-insights').innerHTML = ANO_ALT ? '' : (vAno === 2025 ? insights25 : insights26);
 
   // Canais: drill-down de canal
   bindClick('cv_canais', idx => {
@@ -4372,7 +4442,7 @@ function renderResultado(){
     </div></div>`;
   })();
 
-  document.getElementById('res-insights').innerHTML = rAno===2025 ? ins25 : ins26;
+  document.getElementById('res-insights').innerHTML = rAno===2025 ? (ANO_ALT ? '' : ins25) : ins26;
   renderCompResultado();
 }
 
@@ -9570,284 +9640,6 @@ function excelDateToJS(val) {
   return new Date('invalid');
 }
 
-function forcarValidacao() {
-  const reservasJSON = window.resCrud?.reservas;
-  if (!reservasJSON || reservasJSON.length === 0) {
-    alert('Vá para a aba Reservas primeiro para carregar o JSON, depois clique 🔬 Validar.');
-    return;
-  }
-  if (!excelWorkbook) { alert('Excel ainda não carregado.'); return; }
-
-  // Processar Excel → VDATA_EXCEL
-  processarVendas(excelWorkbook);
-  window.VDATA_EXCEL = {};
-  [2025, 2026].forEach(ano => {
-    if (VDATA[ano]) window.VDATA_EXCEL[ano] = JSON.parse(JSON.stringify(VDATA[ano]));
-  });
-
-  // Processar JSON → guardar em VDATA_JSON apenas (não deixar como fonte ativa)
-  processarVendasJSON(reservasJSON);
-  window.VDATA_JSON = {};
-  [2025, 2026].forEach(ano => {
-    if (VDATA[ano]) window.VDATA_JSON[ano] = JSON.parse(JSON.stringify(VDATA[ano]));
-  });
-
-  // *** RESTAURAR VDATA do Excel — painéis continuam usando Excel como fonte ***
-  [2025, 2026].forEach(ano => {
-    if (window.VDATA_EXCEL[ano]) VDATA[ano] = JSON.parse(JSON.stringify(window.VDATA_EXCEL[ano]));
-  });
-  calcularResultado();
-
-  goView('resultado', document.getElementById('ptab-resultado'));
-  setTimeout(() => {
-    renderCardValidacao();
-    const card = document.getElementById('val-card');
-    if (card) { card.style.display = ''; card.scrollIntoView({behavior:'smooth'}); }
-  }, 200);
-
-  // Buscar diferenças por chalé+entrada
-  _buscarDiferencas(reservasJSON);
-}
-
-function _buscarDiferencas(reservasJSON) {
-  const STATUS_OK_DIFF = ['Concluída','Confirmada e Paga Parcial','Concluída - ag. Pgto agência',
-    'Confirmada e Paga 100%','Confirmada e Não Paga','Confirmada e CC inválido',
-    'Concluída - No Show','Em cotação'];
-
-  const ws      = excelWorkbook.Sheets['Vendas_BD'];
-  const rowsFmt = XLSX.utils.sheet_to_json(ws, {raw:false, defval:null});
-  const rowsRaw = XLSX.utils.sheet_to_json(ws, {raw:true,  defval:null});
-
-  const toIso = (raw) => {
-    if (!raw && raw !== 0) return '';
-    if (typeof raw === 'number') {
-      const d = new Date(Math.round((raw-25569)*86400000));
-      return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()).toISOString().slice(0,10);
-    }
-    if (raw instanceof Date) return raw.toISOString().slice(0,10);
-    if (typeof raw === 'string') {
-      const br = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-      if (br) { let y=+br[3]; if(y<100)y+=2000; return `${y}-${br[2].padStart(2,'0')}-${br[1].padStart(2,'0')}`; }
-      if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0,10);
-    }
-    return '';
-  };
-
-  const allKeys  = rowsFmt.length ? Object.keys(rowsFmt[0]) : [];
-  const norm     = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'');
-  const findCol  = (...tests) => allKeys.find(k => tests.some(t => norm(k) === norm(t))) ||
-                                 allKeys.find(k => tests.some(t => norm(k).includes(norm(t))));
-  const kSaida   = findCol('Saída','Saida');
-  const kStatus  = findCol('Status da Reserva','Status');
-  const kChale   = findCol('Chalé','Chale');
-  const kHospede = findCol('Hóspede','Hospede');
-  const kEntrada = findCol('Entrada');
-  const kRB      = findCol('Receita Bruta Total','Rec. Bruta Total');
-  const kOrigem  = findCol('Origem');
-
-  // Construir mapa Excel — apenas Jan-25 (saída em jan/2025)
-  const excelMap = new Map();
-  rowsFmt.forEach((r, i) => {
-    const status = String(r[kStatus]||'').trim();
-    if (!STATUS_OK_DIFF.includes(status)) return;
-    const saidaIso = toIso(rowsRaw[i]?.[kSaida]);
-    if (!saidaIso) return;
-    // Filtrar: saída em jan/2025
-    if (!saidaIso.startsWith('2025-01')) return;
-    const chaleRaw = String(r[kChale]||'').trim();
-    const chaleM   = chaleRaw.match(/\]\s*(.+)/);
-    const chale    = (chaleM ? chaleM[1].trim() : chaleRaw).trim();
-    if (!chale) return;
-    const entradaIso = toIso(rowsRaw[i]?.[kEntrada]);
-    if (!entradaIso) return;
-    const key = `${chale}|${entradaIso}`;
-    if (!excelMap.has(key)) {
-      excelMap.set(key, {
-        chale,
-        hospede: String(r[kHospede]||'?').trim(),
-        entrada: entradaIso,
-        saida:   saidaIso,
-        origem:  String(r[kOrigem]||'').trim(),
-        rb:      parseMoeda(String(r[kRB]||0)),
-        status
-      });
-    }
-  });
-
-  // Construir mapa JSON — apenas Jan-25
-  const jsonMap = new Map();
-  reservasJSON.forEach(r => {
-    if (!STATUS_OK_DIFF.includes(r.status||'')) return;
-    if (!r.saida?.startsWith('2025-01')) return;
-    const key = `${r.chale}|${r.entrada}`;
-    if (!jsonMap.has(key)) jsonMap.set(key, r);
-  });
-
-  // Diferenças
-  const noExcelNaoJSON = [...excelMap.entries()].filter(([k]) => !jsonMap.has(k)).map(([,v]) => v);
-  const noJSONNaoExcel = [...jsonMap.entries()].filter(([k]) => !excelMap.has(k)).map(([,v]) => v);
-
-  const brl = v => v ? ' · R$ '+Math.round(v).toLocaleString('pt-BR') : '';
-
-  let html = `<p style="color:var(--muted);font-size:12px;margin-bottom:10px;">
-    Filtrando por <b>saída em Janeiro/2025</b><br>
-    Excel: <b>${excelMap.size}</b> reservas &nbsp;|&nbsp; JSON: <b>${jsonMap.size}</b> reservas
-  </p>`;
-
-  if (noExcelNaoJSON.length === 0 && noJSONNaoExcel.length === 0) {
-    html += `<p style="color:var(--green);font-size:14px;font-weight:700;text-align:center;padding:20px;">
-      ✅ Nenhuma diferença em Jan-25!</p>`;
-  }
-
-  if (noExcelNaoJSON.length > 0) {
-    html += `<p style="color:var(--red);font-weight:700;font-size:13px;margin-bottom:6px;">
-      ❌ No Excel mas faltando no JSON (${noExcelNaoJSON.length}):</p>
-      <div style="font-size:12px;">`;
-    noExcelNaoJSON.forEach(r => {
-      html += `<div style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06);line-height:1.5;">
-        <b style="color:var(--accent2);font-size:13px;">${r.chale}</b> · ${r.hospede}<br>
-        <span style="color:var(--muted);">Entrada: ${r.entrada} · Saída: ${r.saida}</span><br>
-        <span style="color:var(--muted);">Origem: ${r.origem} · Status: ${r.status}</span>
-        <span style="color:var(--green);">${brl(r.rb)}</span>
-      </div>`;
-    });
-    html += '</div>';
-  }
-
-  if (noJSONNaoExcel.length > 0) {
-    html += `<p style="color:var(--accent2);font-weight:700;font-size:13px;margin:10px 0 6px;">
-      ⚠️ No JSON mas não no Excel (${noJSONNaoExcel.length}):</p>
-      <div style="font-size:12px;">`;
-    noJSONNaoExcel.forEach(r => {
-      html += `<div style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06);line-height:1.5;">
-        <b style="color:var(--accent2);font-size:13px;">${r.chale}</b> · ${r.hospede||'?'}<br>
-        <span style="color:var(--muted);">Entrada: ${r.entrada} · Saída: ${r.saida||'?'}</span><br>
-        <span style="color:var(--muted);">Origem: ${r.origem||'?'} · Status: ${r.status}</span>
-        <span style="color:var(--green);">${brl(r.recBruta)}</span>
-      </div>`;
-    });
-    html += '</div>';
-  }
-
-  let modal = document.getElementById('val-diff-modal');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'val-diff-modal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
-    document.body.appendChild(modal);
-  }
-  modal.innerHTML = `
-    <div style="background:var(--surf);border:1px solid var(--border);border-radius:14px;
-      padding:20px;max-width:500px;width:100%;max-height:80vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <b style="font-size:14px;">🔍 Reservas Jan-25: Excel vs JSON</b>
-        <button onclick="document.getElementById('val-diff-modal').style.display='none'"
-          style="background:none;border:1px solid var(--border);border-radius:6px;
-          color:var(--muted);cursor:pointer;padding:4px 10px;font-size:12px;">✕</button>
-      </div>
-      <div style="overflow-y:auto;">${html}</div>
-    </div>`;
-  modal.style.display = 'flex';
-}
-function renderCardValidacao() {
-  const E = window.VDATA_EXCEL, J = window.VDATA_JSON;
-  if (!E || !J) return;
-
-  const fK = v => v ? 'R$ ' + Math.round(v).toLocaleString('pt-BR') : '—';
-  const fN = v => v ? Math.round(v).toLocaleString('pt-BR') : '—';
-  const diff = (e, j) => {
-    if (!e || !j) return '<span style="color:var(--muted)">—</span>';
-    const pct = ((j - e) / e * 100);
-    const cor = Math.abs(pct) < 1 ? 'var(--green)' : Math.abs(pct) < 5 ? 'var(--accent2)' : 'var(--red)';
-    const sinal = pct >= 0 ? '+' : '';
-    return `<span style="color:${cor};font-weight:600;">${sinal}${pct.toFixed(1)}%</span>`;
-  };
-
-  const sum = (arr) => (arr||[]).reduce((s,v)=>s+(v||0),0);
-
-  const ML = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  const pagsDetalhe26 = ML.map((m,i) => [`↳ PagS ${m}-26`, E[2026]?.pagsMes?.[i], J[2026]?.pagsMes?.[i], fK])
-    .filter(([,ve,vj]) => ve || vj);
-  const rlDetalhe25   = ML.map((m,i) => [`↳ RL ${m}-25`,   E[2025]?.recLiq?.[i],  J[2025]?.recLiq?.[i],  fK])
-    .filter(([,ve,vj]) => ve || vj);
-
-  const rows = [
-    ['── 2026 ──────────────────', null, null, null],
-    ['Rec. Bruta Total',    sum(E[2026]?.recBruta),    sum(J[2026]?.recBruta),    fK],
-    ['Rec. Líquida Total',  sum(E[2026]?.recLiq),      sum(J[2026]?.recLiq),      fK],
-    ['Total Diárias',       sum(E[2026]?.diarias),     sum(J[2026]?.diarias),     fN],
-    ['Total Reservas',      sum(E[2026]?.reservas),    sum(J[2026]?.reservas),    fN],
-    ['PagS Total 2026',     sum(E[2026]?.pagsMes),     sum(J[2026]?.pagsMes),     fK],
-    ...pagsDetalhe26,
-    ['Extras Total',        sum(E[2026]?.extrasMes),   sum(J[2026]?.extrasMes),   fK],
-    ['Canal Booking',       E[2026]?.canaisRec?.Booking,   J[2026]?.canaisRec?.Booking,   fK],
-    ['Canal Direto',        E[2026]?.canaisRec?.Direto,    J[2026]?.canaisRec?.Direto,    fK],
-    ['Canal Agência',       E[2026]?.canaisRec?.Agência,   J[2026]?.canaisRec?.Agência,   fK],
-    ['Canal Expedia',       E[2026]?.canaisRec?.Expedia,   J[2026]?.canaisRec?.Expedia,   fK],
-    ['Chalé Everest',       E[2026]?.chales?.Everest,      J[2026]?.chales?.Everest,      fK],
-    ['Chalé Monviso',       E[2026]?.chales?.Monviso,      J[2026]?.chales?.Monviso,      fK],
-    ['Chalé Martigny',      E[2026]?.chales?.Martigny,     J[2026]?.chales?.Martigny,     fK],
-    ['── 2025 ──────────────────', null, null, null],
-    ['Rec. Bruta Total',    sum(E[2025]?.recBruta),    sum(J[2025]?.recBruta),    fK],
-    ['Rec. Líquida Total',  sum(E[2025]?.recLiq),      sum(J[2025]?.recLiq),      fK],
-    ...rlDetalhe25,
-    ['Total Diárias',       sum(E[2025]?.diarias),     sum(J[2025]?.diarias),     fN],
-    ['Total Reservas',      sum(E[2025]?.reservas),    sum(J[2025]?.reservas),    fN],
-    ['PagS Total',          sum(E[2025]?.pagsMes),     sum(J[2025]?.pagsMes),     fK],
-    ['Extras Total',        sum(E[2025]?.extrasMes),   sum(J[2025]?.extrasMes),   fK],
-    ['Canal Booking',       E[2025]?.canaisRec?.Booking,   J[2025]?.canaisRec?.Booking,   fK],
-    ['Canal Direto',        E[2025]?.canaisRec?.Direto,    J[2025]?.canaisRec?.Direto,    fK],
-  ];
-
-  const tbody = rows.map(([label, ve, vj, fmt]) => {
-    if (!fmt) return `
-      <tr><td colspan="4" style="padding:6px 10px;font-size:10px;font-weight:700;color:var(--muted);
-        text-transform:uppercase;letter-spacing:.07em;background:rgba(255,255,255,.03);">${label}</td></tr>`;
-    return `<tr style="border-bottom:1px solid rgba(255,255,255,.04);">
-      <td style="padding:5px 10px;font-size:12px;color:var(--muted);">${label}</td>
-      <td style="padding:5px 10px;font-size:12px;text-align:right;">${fmt(ve)}</td>
-      <td style="padding:5px 10px;font-size:12px;text-align:right;color:var(--accent);">${fmt(vj)}</td>
-      <td style="padding:5px 10px;font-size:12px;text-align:center;">${diff(ve, vj)}</td>
-    </tr>`;
-  }).join('');
-
-  // Criar ou atualizar card
-  let card = document.getElementById('val-card');
-  if (!card) {
-    card = document.createElement('div');
-    card.id = 'val-card';
-    // Inserir no início do view-resultado
-    const vr = document.getElementById('view-resultado');
-    if (vr) vr.insertBefore(card, vr.firstChild);
-  }
-  card.style.cssText = `
-    background:var(--surf);border:1px solid rgba(240,180,41,.4);border-radius:12px;
-    margin-bottom:20px;overflow:hidden;`;
-  card.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;
-      padding:12px 16px;background:rgba(240,180,41,.08);border-bottom:1px solid rgba(240,180,41,.3);">
-      <div>
-        <span style="font-size:13px;font-weight:700;color:var(--accent2);">🔬 Validação: Excel vs JSON</span>
-        <span style="font-size:11px;color:var(--muted);margin-left:8px;">Verde ✓ = dentro de 1% · Laranja = 1-5% · Vermelho = >5%</span>
-      </div>
-      <button onclick="document.getElementById('val-card').style.display='none'"
-        style="background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);
-        cursor:pointer;padding:4px 10px;font-size:12px;">✕ Fechar</button>
-    </div>
-    <div style="overflow-x:auto;">
-      <table style="width:100%;border-collapse:collapse;">
-        <thead><tr style="border-bottom:1px solid var(--border);">
-          <th style="padding:6px 10px;font-size:10px;color:var(--muted);text-transform:uppercase;text-align:left;">Campo</th>
-          <th style="padding:6px 10px;font-size:10px;color:var(--muted);text-transform:uppercase;text-align:right;">📊 Excel</th>
-          <th style="padding:6px 10px;font-size:10px;color:var(--accent);text-transform:uppercase;text-align:right;">🗂 JSON</th>
-          <th style="padding:6px 10px;font-size:10px;color:var(--muted);text-transform:uppercase;text-align:center;">Diff</th>
-        </tr></thead>
-        <tbody>${tbody}</tbody>
-      </table>
-    </div>`;
-}
-
-
 //  Substitui processarVendas(workbook) para Vendas_BD
 //  Produz exatamente a mesma estrutura VDATA[ano]
 // ═══════════════════════════════════════════════════════════════
@@ -9974,8 +9766,9 @@ function processarVendasJSON(reservas) {
 
     const parsed = parseMesAno(r.mesano);
     if (!parsed) return;
-    const {ano, mes} = parsed;
-    if (!vd[ano]) return;
+    const anoRealR = parsed.ano, mes = parsed.mes;
+    const ano = slotAno(anoRealR);
+    if (!ano || !vd[ano]) return;
 
     const isNoShow   = STATUS_NO_SHOW.includes(r.status);
     const isRetido   = r.status === 'Cancelada - Retido';
@@ -10015,7 +9808,7 @@ function processarVendasJSON(reservas) {
     if (!window._allReservasProcessadas) window._allReservasProcessadas = [];
     window._allReservasProcessadas.push({
       hospede: r.hospede || r.nome || '',
-      ano, mes, rb, rbHosp, rbExtras,
+      ano: anoRealR, mes, rb, rbHosp, rbExtras,
       canal, origem: r.origem || ''
     });
 
@@ -10029,8 +9822,8 @@ function processarVendasJSON(reservas) {
     const ota_r = commB + commA;
 
     // Rateio pelas noites da estadia (competência). Sem datas válidas → mês de referência.
-    rateioNoites(r, ano, mes).forEach(({ano: ba, mes: bm, f}) => {
-      const V = vd[ba];
+    rateioNoites(r, anoRealR, mes).forEach(({ano: ba, mes: bm, f}) => {
+      const V = vd[slotAno(ba)];   // ba = ano real da noite → compartimento (ref/anterior)
       if (!V) return;
       V.recBruta[bm]  += rb * f;
       V.recLiqVbd[bm] += (rb - ota_r - pags) * f;   // receita após OTA e PagS (visão de vendas)
@@ -10068,7 +9861,7 @@ function processarVendasJSON(reservas) {
     // Calendário
     if (r.entrada && r.saida) {
       window._reservasCalendario.push({
-        chale, canal, ano, mes,
+        chale, canal, ano: anoRealR, mes,
         entrada: r.entrada,
         saida:   r.saida,
         diarias: Math.round(di || 1),
@@ -10090,13 +9883,13 @@ function processarVendasJSON(reservas) {
     const totalRes = v.reservas.reduce((s,x)=>s+x,0);
     const ticket   = rb.map((r,i) => di[i]>0 ? Math.round(r/di[i]) : 0);
     const ocup     = di.map((d,i) => {
-      const diasMes = ano===2026 && i===1 ? 29 : MESES_DIAS[i];
-      return parseFloat((d/(uhMes(ano,i)*diasMes)*100).toFixed(1));
+      const diasMes = anoReal(ano)===2026 && i===1 ? 29 : (i===1 && anoReal(ano)%4===0 ? 29 : MESES_DIAS[i]);
+      return parseFloat((d/(uhMes(anoReal(ano),i)*diasMes)*100).toFixed(1));
     });
 
     const ultimoMes = rb.reduce((last,v,i) => v>0?i:last, -1);
-    const label = ano===2025 ? '2025 · Ano completo' :
-      ultimoMes>=0 ? `2026 · Jan–${ML[ultimoMes]} (realizado + confirmado)` : '2026';
+    const label = ano===2025 ? `${ANO_ANT} · Ano completo` :
+      ultimoMes>=0 ? `${ANO_REF} · Jan–${ML[ultimoMes]} (realizado + confirmado)` : `${ANO_REF}`;
 
     const canaisMes = Array.from({length:12},(_,m) => ({
       Booking: v.canaisEvolMes.Booking[m],
@@ -10155,8 +9948,8 @@ function processarVendasJSON(reservas) {
 
   console.log('[HSA] processarVendasJSON: reservas processadas =',
     reservas.filter(r=>STATUS_OK_JSON.includes(r.status)).length,
-    '| 2025 RB =', VDATA[2025]?.recBruta?.reduce((s,v)=>s+v,0),
-    '| 2026 RB =', VDATA[2026]?.recBruta?.reduce((s,v)=>s+v,0)
+    '| ANT RB =', VDATA[2025]?.recBruta?.reduce((s,v)=>s+v,0),
+    '| REF RB =', VDATA[2026]?.recBruta?.reduce((s,v)=>s+v,0)
   );
 }
 
@@ -10190,19 +9983,6 @@ function processarExcel(workbook) {
       // Fallback temporário: Excel enquanto JSON ainda não carregou
       processarVendas(workbook);
       console.warn('[HSA] Usando Vendas_BD do Excel como fallback — JSON não disponível ainda');
-    }
-
-    // ── Guardar cópia do Excel para card de validação (admin) ──
-    if (usuarioGer?.role === 'admin') {
-      processarVendas(workbook);
-      window.VDATA_EXCEL = {};
-      [2025, 2026].forEach(ano => {
-        if (VDATA[ano]) window.VDATA_EXCEL[ano] = JSON.parse(JSON.stringify(VDATA[ano]));
-      });
-      // Restaurar JSON como fonte ativa após salvar cópia Excel
-      if (reservasJSON && reservasJSON.length > 0) {
-        processarVendasJSON(reservasJSON);
-      }
     }
 
     calcularResultado();
@@ -10547,8 +10327,8 @@ function processarGastosJSON(dados) {
   dados.forEach(g => {
     const tipo = String(g.tipo||'').trim();
     if (!TIPOS_GASTO.includes(tipo)) return;
-    const ano = parseInt(g.ano) || parseInt((g.data||'').slice(0,4));
-    if (!anos.includes(ano)) return;
+    const ano = slotAno(parseInt(g.ano) || parseInt((g.data||'').slice(0,4)));
+    if (!ano) return;
     const mes = parseInt((g.data||'').slice(5,7))-1;
     if (isNaN(mes)||mes<0||mes>11) return;
     const val = parseFloat(g.valor)||0;
@@ -10671,6 +10451,31 @@ function processarGastosJSON(dados) {
     GRAW[ano]     = rawMes[ano];
     GSUBCATS[ano] = subcats[ano];
   });
+
+  // ── Com ANO_REF≠2026 as tabelas fixas de 2025 (fixo×variável, top-4 categorias, fornecedores)
+  //    são refeitas a partir do próprio JSON, para o "ano anterior" correto ──
+  if (ANO_ALT) {
+    const fv = {OPEX:{fixo:0,var:0}, CAPEX:{fixo:0,var:0}, FINEX:{fixo:0,var:0}};
+    const catAnual = {}, catMes = {}, forn = {};
+    dados.forEach(g => {
+      const tp = String(g.tipo||'').trim();
+      if (!TIPOS_GASTO.includes(tp)) return;
+      if (slotAno(parseInt(g.ano) || parseInt((g.data||'').slice(0,4))) !== 2025) return;
+      const mes = parseInt((g.data||'').slice(5,7)) - 1, val = parseFloat(g.valor) || 0;
+      const cat = String(g.categoria||'').trim();
+      if (isNaN(mes) || mes < 0 || mes > 11 || !val || !cat) return;
+      if (g.custo === 'Fixo') fv[tp].fixo += val; else fv[tp].var += val;
+      catAnual[cat] = (catAnual[cat]||0) + val;
+      (catMes[cat] = catMes[cat] || Array(12).fill(0))[mes] += val;
+      const f = String(g.estabelecimento||'').trim();
+      if (f) forn[f] = (forn[f]||0) + val;
+    });
+    TIPOS_GASTO.forEach(tp => { if (FV25[tp]) { FV25[tp].fixo = Math.round(fv[tp].fixo); FV25[tp].var = Math.round(fv[tp].var); } });
+    Object.keys(CATM25).forEach(k => delete CATM25[k]);
+    Object.entries(catAnual).sort((a,b)=>b[1]-a[1]).slice(0,4).forEach(([c]) => { CATM25[c] = catMes[c].map(Math.round); });
+    FORN25.length = 0;
+    Object.entries(forn).sort((a,b)=>b[1]-a[1]).slice(0,8).forEach(([n,v]) => FORN25.push({n, v:Math.round(v)}));
+  }
 
   window._gastosFromJSON = true;
   console.log('[HSA] processarGastosJSON: OTA_MES_26=', window.OTA_MES_26.slice(0,5));
@@ -10799,7 +10604,8 @@ function processarGastos(workbook) {
   CATS26.CAPEX = toArr(cats[2026].CAPEX);
   CATS26.FINEX = toArr(cats[2026].FINEX);
 
-  // OTA por mês — já calculado no loop principal acima (otaMes)
+  // OTA por mês (neste caminho de fallback não há JSON: começa zerado)
+  const otaMes = { 2025: Array(12).fill(0), 2026: Array(12).fill(0) };
   // Combinar com dados do Excel (rows) para compatibilidade com lançamentos antigos
   window.OTA_MES_25 = otaMes[2025].map(Math.round);
   window.OTA_MES_26 = otaMes[2026].map(Math.round);
@@ -11621,6 +11427,76 @@ window.addEventListener('load', () => {
     © <span id="footer-year"></span> HSA Pousada · Monte Verde · Todos os direitos reservados · Uso interno e confidencial · Reprodução proibida
   </div>
 </footer>
+<script>
+// ═══ Anos: seletor, tradução de rótulos e gráficos (ver ANO_REF no script principal) ═══
+(function(){
+  document.addEventListener('DOMContentLoaded', function(){
+    var sel = document.getElementById('ano-ref-sel');
+    if (sel) {
+      for (var y = 2026; y <= ANO_ATUAL + 1; y++) {
+        var o = document.createElement('option'); o.value = y; o.textContent = y; if (y === ANO_REF) o.selected = true; sel.appendChild(o);
+      }
+    }
+  });
+  if (!ANO_ALT) return;   // com ANO_REF=2026 nada muda: comportamento idêntico ao histórico
+
+  var SEL_TXT = '#view-2025,#view-2026,#view-comp,#view-vendas,#view-resultado,#view-chales,#view-canais,#drill-title,#drillOverlay .dk-label';
+  var SEL_CHART = '#view-2025,#view-2026,#view-comp,#view-vendas,#view-resultado,#view-chales,#view-canais,#drillOverlay';
+  var feitos = new WeakMap();
+  function dentro(n, sel){ var e = n.nodeType === 1 ? n : n.parentElement; return !!(e && e.closest && e.closest(sel)); }
+  function trNo(n){
+    if (n.nodeType === 3) {
+      var v = n.nodeValue;
+      if (feitos.get(n) === v || !/\b(2025|2026)\b/.test(v)) return;
+      var t = trAno(v); n.nodeValue = t; feitos.set(n, t);
+    }
+  }
+  function trArvore(raiz){
+    if (!raiz) return;
+    if (raiz.nodeType === 3) { if (dentro(raiz, SEL_TXT)) trNo(raiz); return; }
+    if (raiz.nodeType !== 1 || /^(SCRIPT|STYLE|CANVAS)$/.test(raiz.tagName)) return;
+    if (!dentro(raiz, SEL_TXT) && !raiz.querySelector(SEL_TXT)) return;
+    var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { if (dentro(n, SEL_TXT)) trNo(n); }
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    trArvore(document.body);
+    // Textos fixos de "Insights" escritos à mão para 2025/2026 não valem para outros anos
+    document.querySelectorAll('#view-2025 .sec-head, #view-2026 .sec-head').forEach(function(h){
+      if (/^\s*Insights/i.test(h.textContent)) { h.style.display = 'none'; var nx = h.nextElementSibling; if (nx && nx.classList.contains('ig')) nx.style.display = 'none'; }
+    });
+    new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        if (m.type === 'characterData') { if (dentro(m.target, SEL_TXT)) trNo(m.target); }
+        else m.addedNodes.forEach(trArvore);
+      });
+    }).observe(document.body, {childList:true, subtree:true, characterData:true});
+  });
+
+  // Gráficos: rótulos, nomes de séries e títulos
+  function tc(cache, k, v){ var c = cache[k]; if (c && c.out === v) return v; var out = trAno(v); cache[k] = {out: out}; return out; }
+  function registrar(){
+    if (!window.Chart || window.Chart._anoTr) return;
+    window.Chart._anoTr = true;
+    Chart.register({
+      id: 'anoTr',
+      beforeUpdate: function(ch){
+        try {
+          if (!ch.canvas || !ch.canvas.closest(SEL_CHART)) return;
+          var cache = ch._anoCache || (ch._anoCache = {});
+          var d = ch.config.data || {};
+          if (Array.isArray(d.labels)) d.labels = d.labels.map(function(l,i){ return typeof l === 'string' ? tc(cache, 'l'+i, l) : l; });
+          (d.datasets || []).forEach(function(ds,i){ if (typeof ds.label === 'string') ds.label = tc(cache, 'd'+i, ds.label); });
+          var t = ch.options && ch.options.plugins && ch.options.plugins.title;
+          if (t && typeof t.text === 'string') t.text = tc(cache, 't', t.text);
+        } catch(e) {}
+      }
+    });
+  }
+  registrar();
+  document.addEventListener('DOMContentLoaded', registrar);
+})();
+</script>
 <script>document.addEventListener('DOMContentLoaded',function(){var y=new Date().getFullYear();['footer-year','agenda-footer-year'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=y;});});</script>
 <!-- ═══════════════════════════════════════════════════════ -->
 <!-- AGENDA DE PAGAMENTOS                                    -->
